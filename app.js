@@ -122,12 +122,37 @@ function injectMobileOptimize(){
   document.head.appendChild(st);
 }
 
+function currentRouteSnapshot(){
+  const h=history.state;
+  if(h&&h.videoApp&&h.view!=='play')return Object.assign({},h);
+  if(state.view==='category'||state.view==='search'){
+    return {videoApp:true,view:state.view,typeId:Number(state.typeId)||0,page:Number(state.page)||1,keyword:state.keyword||''};
+  }
+  if(state.view==='live')return {videoApp:true,view:'live'};
+  if(state.view==='short')return {videoApp:true,view:'short'};
+  if(state.view==='profile')return {videoApp:true,view:'profile'};
+  if(state.view==='earn')return {videoApp:true,view:'earn'};
+  return {videoApp:true,view:'home'};
+}
 function pushRoute(view,data={}){
   if(handlingPopState)return;
-  history.pushState(Object.assign({videoApp:true,view:view},data),'');
+  const next=Object.assign({videoApp:true,view:view},data);
+  // 播放页记录进入播放前的真实页面，返回时优先恢复该页面（分类/搜索/首页等）。
+  if(view==='play')next.returnTo=currentRouteSnapshot();
+  history.pushState(next,'');
 }
 function replaceRoute(view,data={}){
   history.replaceState(Object.assign({videoApp:true,view:view},data),'');
+}
+function renderRouteSnapshot(r){
+  if(!r||!r.videoApp){renderHome();return;}
+  leavePlayback();closeLive();stopHomeSlides();
+  if(r.view==='category'||r.view==='search')renderList(Number(r.typeId)||0,Number(r.page)||1,r.keyword||'');
+  else if(r.view==='live')openLive();
+  else if(r.view==='short')openShortFeed();
+  else if(r.view==='profile')renderProfilePage();
+  else if(r.view==='earn')openEarnIntro();
+  else renderHome();
 }
 
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -1074,8 +1099,26 @@ async function openPlay(id,episode=0){
   try{const j=await vod({ac:'detail',ids:id});if(requestGeneration!==pageGeneration||state.view!=='play')return;const d=listOf(j)[0]||(j.data&&j.data[0]);if(!d)throw new Error('没有找到影片详情');state.detail=d;state.episode=episode;state.playGroupIndex=0;renderPlayer(d,episode)}catch(e){if(requestGeneration!==pageGeneration)return;app.innerHTML='<div class="empty">'+esc(e.message||'影片加载失败')+'<br><button class="primary" id="backHome">返回首页</button></div>';document.getElementById('backHome').onclick=()=>{pushRoute('home');renderHome()}}
 }
 function historyBack(){
-  if(history.state&&history.state.videoApp&&history.length>1){history.back();return;}
-  leavePlayback();closeLive();state.view='home';app.innerHTML='';replaceRoute('home');renderHome();
+  const current=history.state&&history.state.videoApp?history.state:null;
+  const target=current&&current.view==='play'&&current.returnTo?current.returnTo:null;
+  // 浏览器上一条记录确实是目标页面时，使用原生返回；否则直接恢复记录的分类/搜索页面。
+  if(target){
+    const previous=history.length>1?history.state:null;
+    history.replaceState(Object.assign({},current,{returnTo:target}),'');
+    history.back();
+    // 某些内嵌浏览器会丢失自定义 state，短暂兜底，避免错误落回首页。
+    setTimeout(()=>{
+      const s=history.state;
+      if(!s||!s.videoApp||s.view==='play'){
+        replaceRoute(target.view,target);
+        renderRouteSnapshot(target);
+      }
+    },350);
+    return;
+  }
+  if(history.length>1&&current&&current.view==='play'){history.back();return;}
+  const fallback={videoApp:true,view:'home'};
+  replaceRoute('home');renderRouteSnapshot(fallback);
 }
 function sharePage(){
   const url=location.href;
@@ -1739,11 +1782,7 @@ function bindGlobal(){
     closeLive();
     modal('sourceModal',false);modal('categoryModal',false);modal('memberModal',false);modal('paywallModal',false);
     if(r.view==='play'&&r.id)openPlay(r.id,Number(r.episode)||0);
-    else if(r.view==='category'||r.view==='search')renderList(Number(r.typeId)||0,Number(r.page)||1,r.keyword||'');
-    else if(r.view==='live')openLive();
-    else if(r.view==='profile')renderProfilePage();
-    else if(r.view==='earn')openEarnIntro();
-    else renderHome();
+    else renderRouteSnapshot(r);
     setTimeout(()=>{handlingPopState=false},0);
   });document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('keydown',e=>{if(e.key==='F12'||(e.ctrlKey&&'usijc'.includes(e.key.toLowerCase())))e.preventDefault()});
 }
