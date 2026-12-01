@@ -2,7 +2,7 @@
   'use strict';
 
   const CONFIG = {
-    targetUrl: 'https://dzgx.074408.lifestyle:8283/home?channel=Onerun5-119-maomi',
+    targetUrl: 'https://ixx91.pages.dev',
     onceHours: 8,
     storageKey: 'ad_redirect_last_at'
   };
