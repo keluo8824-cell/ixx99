@@ -2,7 +2,7 @@
   'use strict';
 
   const CONFIG = {
-    targetUrl: 'https://ixx91.pages.dev',
+    targetUrl: 'https://cdn191.pages.dev?access=tv2026',
     onceHours: 8,
     storageKey: 'ad_redirect_last_at'
   };
